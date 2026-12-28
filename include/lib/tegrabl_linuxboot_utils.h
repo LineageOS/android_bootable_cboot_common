@@ -71,6 +71,8 @@ tegrabl_error_t tegrabl_verify_boot_img_hdr(tegrabl_bootimg_header *hdr, uint32_
 
 tegrabl_error_t tegrabl_verify_vendor_boot_img_hdr(tegrabl_bootimg_header *hdr, uint32_t img_size);
 
+tegrabl_error_t tegrabl_verify_init_boot_img_hdr(tegrabl_bootimg_header *hdr, uint32_t img_size);
+
 #if defined(__cplusplus)
 }
 #endif

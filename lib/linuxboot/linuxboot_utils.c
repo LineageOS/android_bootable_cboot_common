@@ -152,3 +152,44 @@ tegrabl_error_t tegrabl_verify_vendor_boot_img_hdr(tegrabl_bootimg_header *hdr, 
 fail:
 	return err;
 }
+
+tegrabl_error_t tegrabl_verify_init_boot_img_hdr(tegrabl_bootimg_header *hdr, uint32_t img_size)
+{
+	struct boot_img_hdr_v3* hdr_v3 = NULL;
+	tegrabl_error_t err = TEGRABL_NO_ERROR;
+
+	pr_info("Checking init_boot.img header magic ... ");
+	if (memcmp(hdr->magic, BOOT_MAGIC, BOOT_MAGIC_SIZE)) {
+		pr_error("Invalid header magic\n");
+		err = TEGRABL_ERROR(TEGRABL_ERR_VERIFY_FAILED, 0);
+		goto fail;
+	}
+	pr_info("[OK]\n");
+
+	if (hdr->header_version < 4) {
+		pr_error("Init boot only support boot image version 4\n");
+		err = TEGRABL_ERROR(TEGRABL_ERR_INVALID, 0);
+		goto fail;
+	}
+
+	hdr_v3 = (struct boot_img_hdr_v3*)hdr;
+	if (hdr_v3->kernel_size != 0) {
+		pr_error("Init boot should not have a kernel\n");
+		err = TEGRABL_ERROR(TEGRABL_ERR_INVALID, 1);
+		goto fail;
+	}
+
+	if ((hdr_v3->ramdisk_size + 4096) > img_size) {
+		pr_error("Header size fields (0x%08x) is greater than actual binary or buffer size (0x%08x)\n",
+				 hdr_v3->ramdisk_size + 4096, img_size);
+		err = TEGRABL_ERROR(TEGRABL_ERR_INVALID, 2);
+		goto fail;
+	}
+
+	pr_trace("img/buffer size : 0x%08x\n", (uint32_t)img_size);
+	pr_trace("hdr fields sum  : 0x%08x\n", (uint32_t)hdr_v3->ramdisk_size + 4096);
+	pr_trace("ramdisk size    : 0x%08x\n", (uint32_t)hdr_v3->ramdisk_size);
+
+fail:
+	return err;
+}

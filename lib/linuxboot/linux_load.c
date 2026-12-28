@@ -247,7 +247,7 @@ fail:
 	return err;
 }
 
-static tegrabl_error_t extract_ramdisk(void *boot_img_load_addr, void* vendor_boot_img_load_addr)
+static tegrabl_error_t extract_ramdisk(void *boot_img_load_addr, void* vendor_boot_img_load_addr, void* init_boot_img_load_addr)
 {
 	tegrabl_bootimg_header *hdr = NULL;
 	uint64_t ramdisk_offset = (uint64_t)NULL; /* Offset of 1st ramdisk byte in boot.img */
@@ -257,6 +257,7 @@ static tegrabl_error_t extract_ramdisk(void *boot_img_load_addr, void* vendor_bo
 	uint32_t ramdisksize, kernel_size, page_size;
 	struct vendor_boot_img_hdr_v3 *vhdr = (struct vendor_boot_img_hdr_v3*)vendor_boot_img_load_addr;
 	struct vendor_boot_img_hdr_v4 *vhdr4 = NULL;
+	struct boot_img_hdr_v3 *ihdr = (struct boot_img_hdr_v3*)init_boot_img_load_addr;
 	struct vendor_ramdisk_table_entry_v4 *vrte = NULL;
 	uint64_t vrd = (uint64_t)NULL, rlo = (uint64_t)NULL;
 	uint8_t i;
@@ -314,6 +315,11 @@ static tegrabl_error_t extract_ramdisk(void *boot_img_load_addr, void* vendor_bo
 
 			memmove((void *)((uintptr_t)rlo), (void *)((uintptr_t)vrd), vrte->ramdisk_size);
 			ramdisk_size += vrte->ramdisk_size;
+		}
+
+		if (ihdr) {
+			ramdisk_offset = (uintptr_t)ihdr + 4096;
+			ramdisksize = ihdr->ramdisk_size;
 		}
 
 		rlo += vrte->ramdisk_size;
@@ -653,6 +659,7 @@ tegrabl_error_t tegrabl_load_kernel_and_dtb(struct tegrabl_kernel_bin *kernel,
 	void *boot_img_load_addr = NULL;
 	void *ramdisk_load_addr = NULL;
 	void *vendor_boot_img_load_addr = NULL;
+	void *init_boot_img_load_addr = NULL;
 	uint32_t kernel_size = 0;
 
 	pr_trace("%s(): %u\n", __func__, __LINE__);
@@ -668,6 +675,7 @@ tegrabl_error_t tegrabl_load_kernel_and_dtb(struct tegrabl_kernel_bin *kernel,
 										 &kernel_dtbo,
 										 &ramdisk_load_addr,
 										 &vendor_boot_img_load_addr,
+										 &init_boot_img_load_addr,
 										 data,
 										 data_size,
 										 &kernel_size,
@@ -695,7 +703,7 @@ tegrabl_error_t tegrabl_load_kernel_and_dtb(struct tegrabl_kernel_bin *kernel,
 	}
 
 	if (HAS_BOOT_IMG_HDR((tegrabl_bootimg_header *)boot_img_load_addr)) {
-		err = extract_ramdisk(boot_img_load_addr, vendor_boot_img_load_addr);
+		err = extract_ramdisk(boot_img_load_addr, vendor_boot_img_load_addr, init_boot_img_load_addr);
 		if (err != TEGRABL_NO_ERROR) {
 			pr_error("Error %u loading the ramdisk\n", err);
 			goto fail;

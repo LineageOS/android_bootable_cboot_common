@@ -71,10 +71,10 @@ static tegrabl_error_t
 tegrabl_load_from_partition(struct tegrabl_kernel_bin *kernel,
 			    void **boot_img_load_addr, void **dtb_load_addr,
 			    void **kernel_dtbo, void **vendor_boot_img_load_addr,
-			    void *data, uint32_t data_size,
-			    bool boot_to_recovery)
+			    void **init_boot_img_load_addr, void *data,
+			    uint32_t data_size, bool boot_to_recovery)
 {
-	uint32_t boot_img_size, vendor_boot_img_size;
+	uint32_t boot_img_size, vendor_boot_img_size, init_boot_img_size;
 	tegrabl_error_t err = TEGRABL_NO_ERROR;
 	struct tegrabl_img_dtb_fdt *img_dtb_fdt = NULL;
 	char partition_name[TEGRABL_GPT_MAX_PARTITION_NAME + 1];
@@ -146,6 +146,32 @@ tegrabl_load_from_partition(struct tegrabl_kernel_bin *kernel,
 		}
 	}
 
+	// Don't load init_boot for recovery
+	if (kernel->bin_type == TEGRABL_BINARY_RECOVERY_KERNEL)
+		goto boot_image_load_done;
+
+	err = tegrabl_get_partition_name(TEGRABL_BINARY_INIT_KERNEL, 0, partition_name);
+	if (err != TEGRABL_NO_ERROR) {
+		pr_error("Failed to get init_boot partition name\n");
+		goto boot_image_load_done;
+	}
+	if (tegrabl_get_partition_name(TEGRABL_BINARY_INIT_KERNEL, 0, partition_name) == TEGRABL_NO_ERROR &&
+	    tegrabl_partition_open(partition_name, &part) == TEGRABL_NO_ERROR) {
+		tegrabl_partition_close(&part);
+		err = tegrabl_load_binary(TEGRABL_BINARY_INIT_KERNEL, init_boot_img_load_addr,
+					&init_boot_img_size);
+		if (err != TEGRABL_NO_ERROR) {
+			*init_boot_img_load_addr = NULL;
+			goto boot_image_load_done;
+		}
+		init_boot_img_size = BOOT_IMAGE_MAX_SIZE;
+		err = tegrabl_verify_init_boot_img_hdr(*init_boot_img_load_addr, init_boot_img_size);
+		if (err != TEGRABL_NO_ERROR) {
+			*init_boot_img_load_addr = NULL;
+			goto boot_image_load_done;
+		}
+	}
+
 boot_image_load_done:
 #if defined(CONFIG_DT_SUPPORT)
 	/* Check whether kernel dtb is already loaded in memory */
@@ -202,6 +228,7 @@ tegrabl_error_t fixed_boot_load_kernel_and_dtb(struct tegrabl_kernel_bin *kernel
 											   void **kernel_dtbo,
 											   void **ramdisk_load_addr,
 											   void **vendor_boot_img_load_addr,
+											   void **init_boot_img_load_addr,
 											   void *data,
 											   uint32_t data_size,
 											   uint32_t *kernel_size,
@@ -243,6 +270,7 @@ tegrabl_error_t fixed_boot_load_kernel_and_dtb(struct tegrabl_kernel_bin *kernel
 		err = tegrabl_load_from_partition(kernel, boot_img_load_addr,
 						  dtb_load_addr, kernel_dtbo,
 						  vendor_boot_img_load_addr,
+						  init_boot_img_load_addr,
 						  data, data_size,
 						  true);
 		if (err != TEGRABL_NO_ERROR) {
@@ -291,6 +319,7 @@ tegrabl_error_t fixed_boot_load_kernel_and_dtb(struct tegrabl_kernel_bin *kernel
 	err = tegrabl_load_from_partition(kernel, boot_img_load_addr,
 					  dtb_load_addr, kernel_dtbo,
 					  vendor_boot_img_load_addr,
+					  init_boot_img_load_addr,
 					  data, data_size,
 					  false);
 	if (err != TEGRABL_NO_ERROR) {
